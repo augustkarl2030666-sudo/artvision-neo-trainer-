@@ -7,3 +7,4 @@ pillow>=10.4,<14
 
 # Build (nur für die EXE-Erzeugung unter Windows)
 pyinstaller>=6.21,<9
+pytest>=8
