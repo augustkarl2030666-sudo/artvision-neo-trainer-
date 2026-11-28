@@ -76,20 +76,22 @@ def _font(size: int):
     if size in _FONT_CACHE:
         return _FONT_CACHE[size]
     font = None
-    for name in ("arial.ttf", "DejaVuSans.ttf", "segoeui.ttf"):
+    for name in ("arial.ttf", "DejaVuSans.ttf", "segoeui.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
         try:
             font = ImageFont.truetype(name, size)
             break
         except Exception:
             continue
     if font is None:
-        font = ImageFont.load_default()
+        font = ImageFont.load_default(size=size)
     _FONT_CACHE[size] = font
     return font
 
 
 def draw_hit(img: Image.Image, calib, mx: float, my: float, color=(255, 210, 0, 255),
-             radius_mm: float = 5.0, label: str | None = None) -> Image.Image:
+             radius_mm: float = 5.0, label: str | None = None,
+             label_size: int | None = None) -> Image.Image:
     img = img.convert("RGBA")
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(overlay)
@@ -97,6 +99,6 @@ def draw_hit(img: Image.Image, calib, mx: float, my: float, color=(255, 210, 0, 
     r = radius_mm * calib.scale
     d.ellipse([px - r, py - r, px + r, py + r], fill=color, outline=(0, 0, 0, 255))
     if label:
-        font = _font(int(max(10, r * 1.6)))
+        font = _font(int(label_size if label_size else max(10, r * 1.6)))
         d.text((px + r, py - r), label, font=font, fill=(255, 255, 255, 255))
     return Image.alpha_composite(img, overlay).convert("RGBA")

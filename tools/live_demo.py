@@ -73,15 +73,18 @@ def main() -> int:
         img = sample.copy()
         for player in visits:
             for d in visits[player][max(0, v - 1):v + 1]:
-                img = draw_hit(img, calib, *d.mm, radius_mm=7,
-                               label=board.ring_label(d.throw.ring, d.throw.value))
+                img = draw_hit(img, calib, *d.mm, radius_mm=8,
+                               label=board.ring_label(d.throw.ring, d.throw.value),
+                               label_size=max(24, sample.width // 22))
         frames.append(img)
-    strip = Image.new("RGB", (sample.width * len(frames), sample.height), (20, 20, 24))
+    cols = min(4, len(frames))
+    rows = (len(frames) + cols - 1) // cols
+    strip = Image.new("RGB", (sample.width * cols, sample.height * rows), (20, 20, 24))
     for i, img in enumerate(frames):
-        strip.paste(img.convert("RGB"), (i * sample.width, 0))
-    strip.thumbnail((2200, 1100))
+        strip.paste(img.convert("RGB"), ((i % cols) * sample.width, (i // cols) * sample.height))
+    strip.thumbnail((2200, 2200))
     strip.save(out / "match-live-sequence.png")
-    log(f"   -> match-live-sequence.png ({len(frames)} Besuchs-Paare, Darts gelb mit Feldlabel)")
+    log(f"   -> match-live-sequence.png ({len(frames)} Besuchs-Paare, {cols}x{rows}-Raster, Darts gelb mit Feldlabel)")
 
     final_img = sample.copy()
     for d in result.darts:
