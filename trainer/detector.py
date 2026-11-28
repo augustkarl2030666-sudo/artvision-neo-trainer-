@@ -48,7 +48,8 @@ def _color_mask(arr: np.ndarray) -> np.ndarray:
     green = (g > r + 18) & (g > b + 18) & (sat > 25)
     red = (r > g + 30) & (r > b + 20) & (sat > 40)
     cream = (sat < 45) & (mx > 150) & (r > b + 6)
-    dark = mx < 70
+    dark_thr = float(np.clip(0.3 * np.percentile(mx, 75), 35.0, 85.0))
+    dark = mx < dark_thr
     return green | red | cream | dark
 
 

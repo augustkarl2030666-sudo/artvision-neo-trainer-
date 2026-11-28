@@ -25,3 +25,49 @@ def test_detect_returns_none_on_noise():
     img = Image.fromarray(rng.integers(0, 255, (120, 120, 3), dtype=np.uint8))
     det = detect_board(img)
     assert det is None or det.confidence < 0.9
+
+
+def _sample_on_wall(size=700, wall=(96, 98, 104)):
+    board = BoardModel()
+    board_img = render_board(board, size=size)
+    canvas = Image.new("RGB", (size + 160, size + 160), wall)
+    canvas.paste(board_img.convert("RGB"), (80, 80))
+    return canvas, 80 + size / 2, size / 2 - size * 0.08
+
+
+def test_detect_robust_noise():
+    import numpy as np
+    from PIL import ImageFilter
+
+    img, cx, r = _sample_on_wall()
+    arr = np.asarray(img).astype(np.int16)
+    rng = np.random.default_rng(5)
+    arr = np.clip(arr + rng.integers(-14, 15, arr.shape), 0, 255).astype(np.uint8)
+    noisy = Image.fromarray(arr).filter(ImageFilter.GaussianBlur(1.2))
+    det = detect_board(noisy)
+    assert det is not None
+    assert abs(det.center[0] - cx) < r * 0.05 and abs(det.center[1] - cx) < r * 0.05
+    assert abs(det.radius_px - r) < r * 0.08
+
+
+def test_detect_robust_scale_and_brightness():
+    img, cx, r = _sample_on_wall()
+    small = img.resize((img.width // 2, img.height // 2))
+    det = detect_board(small)
+    assert det is not None
+    assert abs(det.center[0] * 2 - cx) < r * 0.08
+    assert abs(det.radius_px * 2 - r) < r * 0.10
+
+    from PIL import ImageEnhance
+    dark = ImageEnhance.Brightness(img).enhance(0.55)
+    det2 = detect_board(dark)
+    assert det2 is not None
+    assert abs(det2.center[0] - cx) < r * 0.06
+    assert abs(det2.radius_px - r) < r * 0.10
+
+
+def test_detect_offcenter_wall_not_gray():
+    img, cx, r = _sample_on_wall(size=560, wall=(120, 100, 90))
+    det = detect_board(img)
+    assert det is not None
+    assert abs(det.center[0] - cx) < r * 0.06 and abs(det.center[1] - cx) < r * 0.06

@@ -95,7 +95,7 @@ Scheibenfotos ohne Personen importieren.
 ```
 trainer/   Kern: board, detector, scoring, simulation, dataset, replay, cache, homography, render, gui
 tools/     live_demo.py (Prüfstand), build_exe.py, installer.iss, build_all.bat
-tests/     57 Unit-Tests (pytest)
+tests/     60 Unit-Tests (pytest)
 samples/   make_sample.py, sample-board.png
 ```
 
@@ -105,7 +105,7 @@ samples/   make_sample.py, sample-board.png
   in allen Nicht-X01-Moden blind), Around the Clock zählt T/D-Treffer und crasht
   nicht mehr bei Fehlwürfen, Shanghai erkennt S/D/T der Runde, Halve It wertet
   T/D-Treffer als Treffer und Ziel 25 ist anspielbar, numpy-RNG-Kompatibilität.
-  57/57 Unit-Tests, Stresstest 21/21 (alle 8 Modi × 7 Seeds mit Sieger).
+  60/60 Unit-Tests, Stresstest 21/21 (alle 8 Modi × 7 Seeds mit Sieger).
 - **0.1.1** — Perspektiv-Augmentierung mit Homographie-Labels; Keystone-Sweep im
   Prüfstand: 100 % Wert-Genauigkeit bis 6 % Verzerrung (affin 61 %). Lesbare
   Dart-Labels (skalierbarer Font-Fallback), Besuchs-Raster 4×7.

@@ -354,6 +354,10 @@ class TrainerApp(tk.Tk):
         ttk.Label(bar, text="Darts/Frame:").pack(side="left")
         self.data_darts = tk.IntVar(value=3)
         ttk.Spinbox(bar, from_=1, to=9, textvariable=self.data_darts, width=4).pack(side="left", padx=2)
+        ttk.Label(bar, text="Perspektiv %:").pack(side="left")
+        self.data_perspective = tk.DoubleVar(value=0.0)
+        ttk.Spinbox(bar, from_=0.0, to=20.0, increment=1.0,
+                    textvariable=self.data_perspective, width=5).pack(side="left", padx=2)
         ttk.Button(bar, text="Datensatz erzeugen & exportieren…", command=self.generate_data).pack(side="left", padx=6)
         ttk.Button(bar, text="Detector auf ZIP auswerten…", command=self.evaluate_data).pack(side="left")
 
@@ -371,7 +375,8 @@ class TrainerApp(tk.Tk):
         img, calib = self._source_board()
         entries = generate_dataset(img, calib, self.board,
                                    n_frames=int(self.data_frames.get()),
-                                   darts_per_frame=int(self.data_darts.get()))
+                                   darts_per_frame=int(self.data_darts.get()),
+                                   perspective_frac=float(self.data_perspective.get()) / 100.0)
         path = filedialog.asksaveasfilename(defaultextension=".zip",
                                             initialfile="trainingsdaten.zip",
                                             filetypes=[("ZIP", "*.zip")])
