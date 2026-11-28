@@ -82,3 +82,49 @@ def test_perspective_dataset_verifies(tmp_path):
     out = export_zip(entries, tmp_path / "persp.zip")
     check = verify_zip(out)
     assert check["bad"] == 0 and check["total"] == 4
+
+
+def test_rotation_labels_consistent_with_homography():
+    import numpy as np
+
+    from trainer.homography import apply as h_apply
+
+    board, img, calib = _setup()
+    entries = generate_dataset(img, calib, board, n_frames=3, darts_per_frame=2,
+                               seed=44, rotation_deg=8.0)
+    for _fid, _png, _json, label in entries:
+        assert label.camera["rotation_deg"] == 8.0
+        h = np.asarray(label.homography, dtype=float).reshape(3, 3)
+        for p in label.points:
+            bx, by = calib.to_image_px(p["mm_x"], p["mm_y"])
+            ux, uy = h_apply(h, bx, by)
+            assert abs(ux - p["x_px"]) < 0.05 and abs(uy - p["y_px"]) < 0.05
+
+
+def test_rotation_homography_path_recovers_value():
+    import json as _json
+    import tempfile
+    import zipfile
+    from pathlib import Path
+
+    from trainer.dataset import export_zip
+    from trainer.detector import predict_point
+
+    board, img, calib = _setup()
+    entries = generate_dataset(img, calib, board, n_frames=4, darts_per_frame=3,
+                               seed=45, rotation_deg=10.0)
+    with tempfile.TemporaryDirectory() as d:
+        path = export_zip(entries, Path(d) / "rot.zip")
+        with zipfile.ZipFile(path) as zf:
+            manifest = _json.loads(zf.read("manifest.json"))
+            homo_ok = total = 0
+            for frame in manifest["frames"]:
+                png = zf.read(frame["image"])
+                label = _json.loads(zf.read(frame["label"]))
+                for point in label["points"]:
+                    total += 1
+                    pred = predict_point(png, {**label, "point": point}, board,
+                                         use_homography=True)
+                    if pred and pred["ring"] == point["ring"] and pred["value"] == point["value"]:
+                        homo_ok += 1
+            assert homo_ok >= total - 2, (homo_ok, total)

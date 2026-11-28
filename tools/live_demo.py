@@ -119,6 +119,16 @@ def main() -> int:
     log(f"   Basis-Detector (24 Frames, ohne Keystone): {report.summary()}")
     log(f"   je Ring: {json.dumps(report.per_ring, ensure_ascii=False)}")
 
+    log("6) ROTATIONS-SWEEP (Wert-Genauigkeit, Kamera schief):")
+    log("   Grad      affiner-Detector  mit-Homographie")
+    for deg in (0, 5, 10):
+        ds = generate_dataset(sample, calib, board, n_frames=12, darts_per_frame=3,
+                              seed=5252 + deg * 10, rotation_deg=deg)
+        zpath_rot = export_zip(ds, out / f"sweep-rotation-{deg:02d}.zip")
+        r_affin = evaluate_zip(zpath_rot, lambda png, label: predict_point(png, label, board, use_homography=False))
+        r_homo = evaluate_zip(zpath_rot, lambda png, label: predict_point(png, label, board, use_homography=True))
+        log(f"   {deg:3d}°       {r_affin.value_accuracy:6.1%}          {r_homo.value_accuracy:6.1%}")
+
     (out / "PROTOKOLL.txt").write_text("\n".join(lines), encoding="utf-8")
     log(f"== FERTIG: Belege in evidence/live-demo/{stamp}/ ==")
     return 0

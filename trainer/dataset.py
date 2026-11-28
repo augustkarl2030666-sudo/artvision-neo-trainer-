@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import random
 import zipfile
 from dataclasses import dataclass, field, asdict
@@ -68,12 +69,14 @@ def _point_dict(point: GroundTruthPoint, px: float, py: float) -> dict:
 
 def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
             noise: float = 6.0, perspective_frac: float = 0.0,
+            rotation_deg: float = 0.0,
             board_circle: tuple[float, float, float] | None = None) -> tuple[Image.Image, np.ndarray]:
-    """Skalierung, Verschiebung, optionale Perspektive und Rauschen in einer
-    Homographie H (Basisbild-Pixel -> Ausgabebild-Pixel).
+    """Skalierung, Verschiebung, Rotation, optionale Perspektive und Rauschen
+    in einer Homographie H (Basisbild-Pixel -> Ausgabebild-Pixel).
 
     board_circle=(cx, cy, r_px) klemmt die Skalierung so, dass die Scheibe
     inklusive Jitter vollständig im Bild bleibt (kein Randabschnitt).
+    rotation_deg begrenzt den Betrag einer zufälligen Drehung um die Bildmitte.
     Liefert (Bild, H). Label-Punkte werden über H abgebildet, damit auch bei
     Keystone-Verzerrung die Sollpositionen exakt bleiben.
     """
@@ -95,6 +98,14 @@ def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
         quad = [(x + rng.uniform(-span, span), y + rng.uniform(-span, span))
                 for x, y in quad]
     hom = rect_to_quad(w, h, quad)
+    if rotation_deg > 0:
+        theta = math.radians(rng.uniform(-rotation_deg, rotation_deg))
+        cos_t, sin_t = math.cos(theta), math.sin(theta)
+        cx, cy = w / 2.0, h / 2.0
+        rot = np.asarray([[cos_t, -sin_t, cx - cos_t * cx + sin_t * cy],
+                          [sin_t, cos_t, cy - sin_t * cx - cos_t * cy],
+                          [0.0, 0.0, 1.0]], dtype=np.float64)
+        hom = hom @ rot
     img = warp_image(board_img, hom)
 
     arr = np.asarray(img.convert("RGB")).astype(np.int16)
@@ -104,12 +115,14 @@ def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
 
 def generate_dataset(board_img: Image.Image, calib: Calibration, board: BoardModel,
                      n_frames: int, darts_per_frame: int, seed: int = 7,
-                     sigma_mm: float = 60.0, perspective_frac: float = 0.0):
+                     sigma_mm: float = 60.0, perspective_frac: float = 0.0,
+                     rotation_deg: float = 0.0):
     """Erzeugt n Frames mit zufälligen Treffern und SHA-gebundenen Labels."""
     rng = random.Random(seed)
     entries = []
     for i in range(n_frames):
         img, hom = augment(board_img, rng, perspective_frac=perspective_frac,
+                           rotation_deg=rotation_deg,
                            board_circle=(calib.center_x, calib.center_y,
                                          board.r_board_edge * calib.scale))
         draw_img = img.convert("RGBA")
@@ -136,7 +149,8 @@ def generate_dataset(board_img: Image.Image, calib: Calibration, board: BoardMod
             label_sha256="",
             created_at=datetime.now(timezone.utc).isoformat(),
             camera={"source": "synthetic", "seed": seed,
-                    "perspective_frac": perspective_frac},
+                    "perspective_frac": perspective_frac,
+                    "rotation_deg": rotation_deg},
             calibration={"center_x": calib.center_x, "center_y": calib.center_y,
                          "scale": calib.scale},
             homography=[round(float(v), 9) for v in hom.reshape(-1)],

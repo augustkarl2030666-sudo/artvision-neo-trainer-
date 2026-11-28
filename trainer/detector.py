@@ -48,27 +48,31 @@ def _color_mask(arr: np.ndarray) -> np.ndarray:
     green = (g > r + 18) & (g > b + 18) & (sat > 25)
     red = (r > g + 30) & (r > b + 20) & (sat > 40)
     cream = (sat < 45) & (mx > 150) & (r > b + 6)
-    dark_thr = float(np.clip(0.3 * np.percentile(mx, 75), 35.0, 85.0))
+    dark_thr = float(np.clip(0.35 * np.percentile(mx, 90), 35.0, 150.0))
     dark = mx < dark_thr
     return green | red | cream | dark
 
 
-def _radial_profile(mask: np.ndarray, cx: float, cy: float, max_r: float, steps: int = 180) -> np.ndarray:
+def _radial_profile(mask: np.ndarray, cx: float, cy: float, max_r: float,
+                    steps: int = 180, stride: int = 2) -> np.ndarray:
+    """Flaechengewichtete Maskendichte je Radius-Bin; stride ermoeglicht
+    schnelles Scoring ohne die Praezision der Kantennormierung zu verlieren."""
     h, w = mask.shape
-    ys, xs = np.mgrid[0:h, 0:w]
-    dx = xs - cx
-    dy = ys - cy
-    dist = np.hypot(dx, dy)
+    rows = np.arange(0, h, stride, dtype=np.float64)
+    cols = np.arange(0, w, stride, dtype=np.float64)
+    dist = np.hypot(cols[None, :] - cx, rows[:, None] - cy)
     valid = dist <= max_r
     bins = (dist[valid] / max(max_r, 1.0) * steps).astype(np.int32)
-    prof = np.bincount(bins, weights=mask[valid].astype(np.float64), minlength=steps)
+    mv = mask[::stride, ::stride][valid]
+    prof = np.bincount(bins, weights=mv.astype(np.float64), minlength=steps)
     counts = np.bincount(bins, minlength=steps).clip(1)
     return prof / counts
 
 
-def _circle_score(mask: np.ndarray, cx: float, cy: float, radius: float) -> float:
+def _circle_score(mask: np.ndarray, cx: float, cy: float, radius: float,
+                  stride: int = 1) -> float:
     """Bewertet, wie scharf die Maskengrenze am Ring radius liegt."""
-    prof = _radial_profile(mask, cx, cy, radius * 1.15, steps=90)
+    prof = _radial_profile(mask, cx, cy, radius * 1.15, steps=90, stride=stride)
     inside = prof[: int(90 * 0.87)].mean()
     outside = prof[int(90 * 0.93):].mean()
     return float(inside - outside)
@@ -107,7 +111,7 @@ def detect_board(image: Image.Image) -> Detection | None:
             continue
         radii = np.linspace(max(12.0, r0 * 0.4), dmax * 0.98, 48)
         for r in radii:
-            score = _circle_score(mask, cx, cy, float(r))
+            score = _circle_score(mask, cx, cy, float(r), stride=2)
             if score > best_score:
                 best_score = score
                 best = Detection(center=(cx, cy), radius_px=float(r),
@@ -117,12 +121,37 @@ def detect_board(image: Image.Image) -> Detection | None:
         return None
 
     best = _refine_radius(mask, best)
-    best = _refine_radius(mask, best, span_frac=0.008)
     shift_x = _refine_center(mask, best, axis=0)
     shift_y = _refine_center(mask, best, axis=1)
-    return Detection(center=(best.center[0] + shift_x, best.center[1] + shift_y),
-                     radius_px=best.radius_px, confidence=best.confidence,
-                     source=best.source)
+    center = (best.center[0] + shift_x, best.center[1] + shift_y)
+    best = Detection(center=center, radius_px=best.radius_px,
+                     confidence=best.confidence, source=best.source)
+
+    edge_r = _measure_edge_radius(mask, center, best.radius_px)
+    if edge_r is not None and abs(edge_r - best.radius_px) < best.radius_px * 0.10:
+        best = Detection(center=center, radius_px=edge_r,
+                         confidence=best.confidence, source=best.source)
+    return best
+
+
+def _measure_edge_radius(mask: np.ndarray, center: tuple[float, float],
+                         r0: float) -> float | None:
+    """Misst die äußere Maskenkante: äußerster Radius der kontiguieren
+    Maskenregion, die das Scheibeninnere enthält (robust gegen Drähte,
+    die als Kerben im Dichteprofil erscheinen)."""
+    steps = 600
+    prof = _radial_profile(mask, center[0], center[1], r0 * 1.15, steps=steps,
+                           stride=1)
+    edges = np.linspace(0.0, r0 * 1.15, steps + 1)
+    mid = (edges[:-1] + edges[1:]) / 2.0
+    above = prof > 0.5
+    idx = int(np.searchsorted(mid, r0 * 0.5))
+    if idx >= len(above) or not above[idx]:
+        return None
+    hi = idx
+    while hi + 1 < len(above) and above[hi + 1]:
+        hi += 1
+    return float(mid[hi])
 
 
 def _refine_radius(mask: np.ndarray, det: Detection, span_frac: float = 0.03) -> Detection:
