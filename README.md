@@ -95,7 +95,7 @@ Scheibenfotos ohne Personen importieren.
 ```
 trainer/   Kern: board, detector, scoring, simulation, dataset, replay, cache, homography, render, gui
 tools/     live_demo.py (Prüfstand), build_exe.py, installer.iss, build_all.bat
-tests/     67 Unit-Tests (pytest)
+tests/     69 Unit-Tests (pytest)
 samples/   make_sample.py, sample-board.png
 ```
 
@@ -112,6 +112,10 @@ Alle Belege sind synthetisch; simulierte Treffer sind keine echten Treffer-Beleg
 
 ## Änderungshistorie
 
+- **0.1.5** — EXE-Start gefixt: PyInstaller-Einstiegspunkt ist jetzt `run.py`
+  (Projektstamm); zuvor brach die gebaute EXE mit `ImportError: attempted
+  relative import` beim Start ab (Installation an sich war erfolgreich).
+  2 Einstiegs-Regressionstests. 69/69 Unit-Tests.
 - **0.1.4** — Release-Prüfstand `tools/release_check.py`: 9 Abnahmetore in einem
   Lauf mit belegbasiertem RELEASE-BERICHT; Engine-Stresstest (alle Modi × Seeds
   mit Sieger, auch 3 Spieler) als Unit-Tests; saubere Abhängigkeitsprüfung im

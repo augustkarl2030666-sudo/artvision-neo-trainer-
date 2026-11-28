@@ -59,7 +59,7 @@ def build_exe() -> Path:
         "--workpath", str(work),
         "--distpath", str(dist.parent),
         "--specpath", str(ROOT / "build"),
-        str(ROOT / "trainer" / "app.py"),
+        str(ROOT / "run.py"),
     ]
     result = subprocess.run(cmd, cwd=ROOT)
     if result.returncode != 0:

@@ -3,7 +3,7 @@
 ; Build:  ISCC.exe tools\installer.iss
 
 #define MyAppName "DartVision NEO Trainer"
-#define MyAppVersion "0.1.4"
+#define MyAppVersion "0.1.5"
 #define MyAppPublisher "DartVision NEO Projekt"
 #define MyAppExeName "DartVisionTrainer.exe"
 

@@ -9,7 +9,7 @@ import argparse
 
 
 def demo() -> int:
-    from .board import BoardModel
+    from .board import BoardModel, Calibration
     from .render import render_board, draw_hit
     from .simulation import PlayerProfile, simulate_match
 
@@ -20,7 +20,6 @@ def demo() -> int:
     for name, st in result.stats.items():
         print(f"  {name}: {st['punkte']} Punkte, 3-Dart-Ø {st['three_dart_avg']}, Darts {st['darts']}")
     img = render_board(board, size=800)
-    from .board import Calibration
     calib = Calibration(img.width / 2, img.height / 2, (img.width / 2 * 0.92) / board.r_board_edge)
     for d in result.darts[-9:]:
         img = draw_hit(img, calib, *d.mm,
