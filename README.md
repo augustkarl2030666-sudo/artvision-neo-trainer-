@@ -1,0 +1,90 @@
+# DartVision NEO Trainer
+
+**Stand 28.11.2026 · 0.1.0 · Automatisches visuelles Trainings-Simulationstool für Windows**
+
+Eigenständiges Offline-Werkzeug neben DartVision NEO 0.1. Es macht die Trainingsarbeit
+sichtbar und messbar: eigenes Scheibenfoto kalibrieren, Treffer und simulierte
+Match-Darts darüber zeichnen, Streumodelle spielen lassen, Heatmaps erzeugen und
+SHA-gebundene Trainingsdatensätze exportieren.
+
+**Komplett offline. Keine Internet-, Mikrofon- oder Kameraberechtigung. Keine Uploads.**
+
+## Funktionen
+
+- **Scheibe & Kalibrierung** — Foto laden (z. B. das eigene Blade-6-Foto), automatische
+  Erkennung von Mitte und Doppelring, Feinkalibrierung per Mausklick, Hintergrund
+  transparent freistellen, alles mit SHA-256 im lokalen Offline-Cache.
+- **Match-Simulation** — 501/301/701 (Double In/Out), Count-Up, Around the Clock,
+  Cricket, Shanghai, Halve It. Spieler mit einstellbarer Streuung, intelligente
+  Checkout-Zielwahl, Partie wird Dart für Dart auf die Scheibe gezeichnet,
+  Treffer-Heatmap und Statistiken (3-Dart-Ø, First 9, Darts).
+- **Ziel-Training** — zufällige Zielfelder (T20, D16, Bull, …), Treffer per Mausklick,
+  laufende Trefferquote und Abweichung.
+- **Trainingsdatensätze** — synthetische Frames mit Soll-Labels, Rausch-/Skalierungs-
+  variation, Export als ZIP mit manifest.json; Bild- und Label-Hashes sind gebunden,
+  Import prüft Integrität automatisch. Detector-Auswertung liefert Wert-/Ring-/
+  Sektor-Genauigkeit je Ring.
+- **Offline-Cache** — alle Bilder, Kalibrierungen und Datensätze unter
+  `%USERPROFILE%\.dartvision-trainer-cache`, mit Integritätsprüfung und Löschen.
+
+## Windows: Setup-EXE bauen (ein Klick)
+
+Voraussetzungen: Python 3.10+ im PATH. Optional Inno Setup 6 für die Setup-EXE.
+
+```bat
+tools\build_all.bat
+```
+
+Ergebnis:
+- portabel: `dist\DartVisionTrainer\DartVisionTrainer.exe`
+- Installer: `dist\installer\DartVisionTrainer-Setup.exe` (nur mit Inno Setup)
+
+Der Build führt zuerst die komplette Unit-Testsuite aus und bricht bei Fehlern ab.
+Jeder Lauf schreibt `evidence/<Datum>/build-<Zeit>/receipt.json` mit EXE-SHA-256 —
+gleiche Belegphilosophie wie `build-apk.py` im Hauptprojekt. Prüfstufen nie
+ausschalten.
+
+Manuell:
+
+```bat
+python -m pip install -r requirements.txt
+python tools\build_exe.py
+iscc tools\installer.iss
+```
+
+## Ohne Installation ausprobieren
+
+```bash
+python -m pip install -r requirements.txt
+python -m trainer.app            # GUI
+python -m trainer.app --demo     # Headless-Simulation + demo-simulation.png
+python samples/make_sample.py    # synthetisches Beispielfoto
+python -m pytest tests -q        # Tests
+```
+
+## Ehrliche Grenzen (Alpha)
+
+- Der automatische Detector ist eine **farb- und formbasierte Heuristik**. Er ist
+  kein freigegebener Scheiben- oder Dartspitzen-Detector des Hauptprojekts und
+  ersetzt keine reale Kalibrierung am Gerät.
+- Simulierte Darts sind **Modellwerte aus dem Streumodell**, nie Belege echter
+  Treffer. Es findet keinerlei Punktebuchung in der NEO-App statt.
+- Der Modusumfang hier ist eine eigene, erweiterbare Registry
+  (`trainer/scoring.py`); die 17 Modi der NEO-App bleiben dort normativ.
+- Reale Kamerabilder, ARCore und automatische Wertung bleiben Aufgabe des
+  Hauptprojekts.
+
+## Datenschutz
+
+Alle Daten bleiben lokal im Nutzerprofil. Es werden keine Personen erkannt oder
+gespeichert; das Werkzeug fragt keine Netzwerkberechtigung an. Empfehlung: nur
+Scheibenfotos ohne Personen importieren.
+
+## Struktur
+
+```
+trainer/   Kern: board, detector, scoring, simulation, dataset, replay, cache, render, gui
+tools/     build_exe.py, installer.iss, build_all.bat
+tests/     41 Unit-Tests (pytest)
+samples/   make_sample.py, sample-board.png
+```

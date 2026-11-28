@@ -1,0 +1,137 @@
+"""Automatische Scheiben-Erkennung in Fotos.
+
+Primärpfad: farbbasierte Segmentierung + Kreisfit (numpy/Pillow, immer verfügbar).
+Wenn OpenCV installiert ist, wird zusätzlich HoughCircles als Kandidatenquelle
+genutzt. Die Erkennung liefert Center + Außenradius; Feinkalibrierung bleibt
+manuell in der GUI möglich.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from PIL import Image
+
+try:
+    import cv2  # type: ignore
+    HAS_CV2 = True
+except Exception:  # pragma: no cover
+    cv2 = None  # type: ignore
+    HAS_CV2 = False
+
+
+@dataclass(frozen=True)
+class Detection:
+    center: tuple[float, float]
+    radius_px: float
+    confidence: float
+    source: str
+
+    def to_calibration(self, double_out_mm: float = 170.0):
+        from .board import Calibration
+        return Calibration(center_x=self.center[0], center_y=self.center[1],
+                           scale=self.radius_px / double_out_mm)
+
+
+def _load_array(image: Image.Image) -> np.ndarray:
+    return np.asarray(image.convert("RGB"), dtype=np.uint8)
+
+
+def _color_mask(arr: np.ndarray) -> np.ndarray:
+    """Maske typischer Scheibenfarben (grün/rot/creme/schwarz-Segmente)."""
+    arr = arr.astype(np.int16)
+    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
+    mx = arr.max(axis=2)
+    mn = arr.min(axis=2)
+    sat = mx - mn
+    green = (g > r + 18) & (g > b + 18) & (sat > 25)
+    red = (r > g + 30) & (r > b + 20) & (sat > 40)
+    cream = (sat < 45) & (mx > 150) & (r > b + 6)
+    dark = mx < 70
+    return green | red | cream | dark
+
+
+def _radial_profile(mask: np.ndarray, cx: float, cy: float, max_r: float, steps: int = 180) -> np.ndarray:
+    h, w = mask.shape
+    ys, xs = np.mgrid[0:h, 0:w]
+    dx = xs - cx
+    dy = ys - cy
+    dist = np.hypot(dx, dy)
+    valid = dist <= max_r
+    bins = (dist[valid] / max(max_r, 1.0) * steps).astype(np.int32)
+    prof = np.bincount(bins, weights=mask[valid].astype(np.float64), minlength=steps)
+    counts = np.bincount(bins, minlength=steps).clip(1)
+    return prof / counts
+
+
+def _circle_score(mask: np.ndarray, cx: float, cy: float, radius: float) -> float:
+    """Bewertet, wie scharf die Maskengrenze am Ring radius liegt."""
+    prof = _radial_profile(mask, cx, cy, radius * 1.15, steps=90)
+    inside = prof[: int(90 * 0.87)].mean()
+    outside = prof[int(90 * 0.93):].mean()
+    return float(inside - outside)
+
+
+def detect_board(image: Image.Image) -> Detection | None:
+    arr = _load_array(image)
+    mask = _color_mask(arr)
+    h, w = mask.shape
+    candidates: list[tuple[float, float, float]] = []
+
+    if HAS_CV2:
+        small = cv2.resize(arr, (w // 2, h // 2))
+        gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
+        gray = cv2.medianBlur(gray, 5)
+        circles = cv2.HoughCircles(gray, cv2.HOUGH_GRADIENT, dp=1.2,
+                                   minDist=min(w, h) // 2,
+                                   param1=110, param2=60,
+                                   minRadius=min(w, h) // 8,
+                                   maxRadius=min(w, h) // 2)
+        if circles is not None:
+            for cx, cy, r in circles[0][:5]:
+                candidates.append((cx * 2.0, cy * 2.0, r * 2.0))
+
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 100:
+        return None
+    candidates.append((float(xs.mean()), float(ys.mean()), 0.0))
+
+    best: Detection | None = None
+    best_score = -1e9
+    max_dim = float(max(w, h))
+    for cx, cy, r0 in candidates:
+        dmax = min(cx, cy, w - cx, h - cy, max_dim / 2)
+        if dmax < 10:
+            continue
+        radii = np.linspace(max(12.0, r0 * 0.4), dmax * 0.98, 48)
+        for r in radii:
+            score = _circle_score(mask, cx, cy, float(r))
+            if score > best_score:
+                best_score = score
+                best = Detection(center=(cx, cy), radius_px=float(r),
+                                 confidence=max(0.0, min(1.0, score * 4)),
+                                 source="cv2+hough" if (HAS_CV2 and r0 > 0) else "colorfit")
+    if best is None or best.radius_px < 12:
+        return None
+
+    shift_x = _refine_center(mask, best, axis=0)
+    shift_y = _refine_center(mask, best, axis=1)
+    return Detection(center=(best.center[0] + shift_x, best.center[1] + shift_y),
+                     radius_px=best.radius_px, confidence=best.confidence,
+                     source=best.source)
+
+
+def _refine_center(mask: np.ndarray, det: Detection, axis: int, span_frac: float = 0.06) -> float:
+    cx, cy = det.center
+    span = det.radius_px * span_frac
+    best_shift, best_score = 0.0, -1e9
+    for shift in np.linspace(-span, span, 13):
+        c = (cx + (shift if axis == 0 else 0.0), cy + (shift if axis == 1 else 0.0))
+        s = _circle_score(mask, c[0], c[1], det.radius_px)
+        if s > best_score:
+            best_score, best_shift = s, float(shift)
+    return best_shift
+
+
+def detect_from_file(path: str) -> Detection | None:
+    return detect_board(Image.open(path))
