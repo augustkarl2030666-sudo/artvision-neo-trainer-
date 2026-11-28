@@ -93,8 +93,21 @@ Scheibenfotos ohne Personen importieren.
 ## Struktur
 
 ```
-trainer/   Kern: board, detector, scoring, simulation, dataset, replay, cache, render, gui
-tools/     build_exe.py, installer.iss, build_all.bat
-tests/     41 Unit-Tests (pytest)
+trainer/   Kern: board, detector, scoring, simulation, dataset, replay, cache, homography, render, gui
+tools/     live_demo.py (Prüfstand), build_exe.py, installer.iss, build_all.bat
+tests/     57 Unit-Tests (pytest)
 samples/   make_sample.py, sample-board.png
 ```
+
+## Änderungshistorie
+
+- **0.1.2** — Regel-Fixes in der Engine: `mode` je Spielklasse gesetzt (Zielwahl war
+  in allen Nicht-X01-Moden blind), Around the Clock zählt T/D-Treffer und crasht
+  nicht mehr bei Fehlwürfen, Shanghai erkennt S/D/T der Runde, Halve It wertet
+  T/D-Treffer als Treffer und Ziel 25 ist anspielbar, numpy-RNG-Kompatibilität.
+  57/57 Unit-Tests, Stresstest 21/21 (alle 8 Modi × 7 Seeds mit Sieger).
+- **0.1.1** — Perspektiv-Augmentierung mit Homographie-Labels; Keystone-Sweep im
+  Prüfstand: 100 % Wert-Genauigkeit bis 6 % Verzerrung (affin 61 %). Lesbare
+  Dart-Labels (skalierbarer Font-Fallback), Besuchs-Raster 4×7.
+- **0.1.0** — Erster Stand: GUI (5 Tabs), 8 Spielmodi, Detector + Freistellung,
+  SHA-gebundene Datensätze, Windows-EXE/Setup-Bau.
