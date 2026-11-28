@@ -20,7 +20,7 @@ from .detector import detect_board, predict_point
 from .background import make_background_transparent
 from .replay import evaluate_zip
 from .render import draw_hit, render_board
-from .scoring import GAME_MODES, Throw, create_game
+from .scoring import GAME_MODES
 from .simulation import PlayerProfile, heatmap, simulate_match
 
 APP_TITLE = "DartVision NEO Trainer"

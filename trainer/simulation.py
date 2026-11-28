@@ -5,8 +5,6 @@ import math
 import random
 from dataclasses import dataclass, field
 
-import math
-
 from .board import BoardModel, Calibration
 from .scoring import BaseGame, Throw, X01Game, create_game
 
@@ -22,11 +20,16 @@ class PlayerProfile:
 def sample_throw(profile: PlayerProfile, rng: random.Random,
                  target_mm: tuple[float, float] | None = None) -> tuple[float, float]:
     aim = target_mm if target_mm is not None else profile.aim
-    mx = rng.gauss(aim[0], profile.sigma_mm)
-    my = rng.gauss(aim[1], profile.sigma_mm)
+    if hasattr(rng, "gauss"):
+        mx = rng.gauss(aim[0], profile.sigma_mm)
+        my = rng.gauss(aim[1], profile.sigma_mm)
+    else:
+        mx = float(rng.normal(aim[0], profile.sigma_mm))
+        my = float(rng.normal(aim[1], profile.sigma_mm))
     radial = math.hypot(mx, my)
     if radial > 0 and profile.sigma_ring > 0:
-        push = rng.gauss(0.0, profile.sigma_ring)
+        push = rng.gauss(0.0, profile.sigma_ring) if hasattr(rng, "gauss") \
+            else float(rng.normal(0.0, profile.sigma_ring))
         factor = max(0.0, 1.0 + push / radial)
         mx, my = mx * factor, my * factor
     return (mx, my)
@@ -37,6 +40,8 @@ def aim_point(board: BoardModel, ring: str, value: int) -> tuple[float, float]:
     if ring == "B":
         return (0.0, 0.0)
     sector = value if ring == "1" else value // (3 if ring == "T" else 2)
+    if sector not in board.sectors:
+        raise ValueError(f"Ungueltiges Zielfeld: {ring}{value}")
     idx = board.sectors.index(sector)
     angle = math.radians(idx * 18)
     radius = {"T": (board.r_triple_in + board.r_triple_out) / 2,
@@ -81,6 +86,8 @@ def _aim_for(game: BaseGame, board: BoardModel) -> tuple[float, float] | None:
         target_val = HALVE_IT_TARGETS[idx % len(HALVE_IT_TARGETS)]
         if target_val == "B":
             return aim_point(board, "B", 50)
+        if target_val == 25:
+            return aim_point(board, "B", 25)
         return aim_point(board, "1", int(target_val))
     return None
 

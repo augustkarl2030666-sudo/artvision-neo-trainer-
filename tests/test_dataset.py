@@ -1,4 +1,3 @@
-import io
 import zipfile
 
 from trainer.board import BoardModel, Calibration

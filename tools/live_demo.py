@@ -5,7 +5,6 @@ Erzeugt Belege unter evidence/live-demo/<Zeit>/ und Protokollausgaben.
 """
 from __future__ import annotations
 
-import io
 import json
 import sys
 from datetime import datetime
@@ -16,12 +15,12 @@ sys.path.insert(0, str(ROOT))
 
 from PIL import Image
 
-from trainer.board import BoardModel, Calibration
+from trainer.board import BoardModel
 from trainer.background import make_background_transparent
 from trainer.dataset import export_zip, generate_dataset, verify_zip
 from trainer.detector import detect_board, predict_point
 from trainer.replay import evaluate_zip
-from trainer.render import draw_hit, render_board
+from trainer.render import draw_hit
 from trainer.simulation import PlayerProfile, simulate_match
 
 

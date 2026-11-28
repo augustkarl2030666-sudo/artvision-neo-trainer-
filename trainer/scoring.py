@@ -11,7 +11,6 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Callable
 
-from .board import BoardModel
 
 GAME_MODES = ("501", "301", "701", "Count-Up", "Around the Clock",
               "Cricket", "Shanghai", "Halve It")
@@ -160,6 +159,8 @@ class X01Game(BaseGame):
 
 
 class CountUpGame(BaseGame):
+    mode = "Count-Up"
+
     def __init__(self, players, options=None):
         opts = {"target": 1000}
         opts.update(options or {})
@@ -181,14 +182,21 @@ class CountUpGame(BaseGame):
 
 
 class AroundTheClockGame(BaseGame):
+    mode = "Around the Clock"
+
+    def __init__(self, players, options=None):
+        super().__init__(players, options)
+        for p in self.players:
+            p.extra["target"] = 1
+
     def throw(self, throw: Throw) -> TurnEvents:
         events = TurnEvents(player=self.current_player().name)
         p = self.current_player()
         snap = self._snapshot()
         events.darts.append(throw)
         self.darts_in_turn += 1
-        target = p.extra.get("target", 1)
-        hit = throw.value == target and throw.ring != "MISS"
+        target = p.extra["target"]
+        hit = _atc_hit(throw, target)
         if hit:
             p.extra["target"] = target + 1
             events.scored = 1
@@ -203,6 +211,8 @@ CRICKET_NUMBERS = (20, 19, 18, 17, 16, 15, 25)
 
 
 class CricketGame(BaseGame):
+    mode = "Cricket"
+
     def __init__(self, players, options=None):
         super().__init__(players, options)
         for p in self.players:
@@ -254,7 +264,9 @@ def _cricket_marks(throw: Throw) -> int:
 
 
 class ShanghaiGame(BaseGame):
-    """7 Runden; in Runde r zählt nur Zahl r; Shanghai (S+D+T in Runde) gewinnt sofort."""
+    """7 Runden; in Runde r zählt Zahl r (S/D/T); Shanghai (S+D+T) gewinnt sofort."""
+
+    mode = "Shanghai"
 
     def __init__(self, players, options=None):
         super().__init__(players, options)
@@ -268,7 +280,7 @@ class ShanghaiGame(BaseGame):
         events.darts.append(throw)
         self.darts_in_turn += 1
         rnd = p.extra["round"]
-        if throw.points == rnd:
+        if _ring_hits_number(throw, rnd):
             p.score += rnd
             events.scored += rnd
             p.extra.setdefault("round_hits", []).append(throw.ring)
@@ -292,6 +304,8 @@ HALVE_IT_TARGETS = (20, 19, 18, 17, 16, 15, "B", 25)
 
 
 class HalveItGame(BaseGame):
+    mode = "Halve It"
+
     def throw(self, throw: Throw) -> TurnEvents:
         events = TurnEvents(player=self.current_player().name)
         p = self.current_player()
@@ -300,7 +314,12 @@ class HalveItGame(BaseGame):
         self.darts_in_turn += 1
         target = p.extra.get("target_idx", 0)
         target_val = HALVE_IT_TARGETS[target % len(HALVE_IT_TARGETS)]
-        hit = (target_val == "B" and throw.ring == "B") or throw.value == target_val
+        if target_val == "B":
+            hit = throw.ring == "B"
+        elif target_val == 25:
+            hit = throw.ring == "B" and throw.value == 25
+        else:
+            hit = _ring_hits_number(throw, target_val)
         if hit:
             p.score += _halve_value(target_val)
         elif p.score > 0:
@@ -319,6 +338,20 @@ def _halve_value(target_val) -> int:
     return 25 if target_val == "B" else int(target_val)
 
 
+def _ring_hits_number(throw: Throw, number: int) -> bool:
+    if throw.ring == "B":
+        return number == 25 and throw.value == 25
+    sector = {"1": throw.value, "T": throw.value // 3,
+              "D": throw.value // 2}.get(throw.ring)
+    return sector == number
+
+
+def _atc_hit(throw: Throw, target: int) -> bool:
+    if target == 25:
+        return throw.ring == "B"
+    return _ring_hits_number(throw, target)
+
+
 GAME_FACTORY: dict[str, Callable[[list[str], dict | None], BaseGame]] = {
     "501": lambda p, o: X01Game(p, {"target": 501, **(o or {})}),
     "301": lambda p, o: X01Game(p, {"target": 301, **(o or {})}),
@@ -334,4 +367,6 @@ GAME_FACTORY: dict[str, Callable[[list[str], dict | None], BaseGame]] = {
 def create_game(mode: str, players: list[str], options: dict | None = None) -> BaseGame:
     if mode not in GAME_FACTORY:
         raise ValueError(f"Unbekannter Modus: {mode}")
-    return GAME_FACTORY[mode](players, options)
+    game = GAME_FACTORY[mode](players, options)
+    game.mode = mode
+    return game

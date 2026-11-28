@@ -21,7 +21,7 @@ def test_clear_kind(tmp_path):
 
 def test_tamper_detection(tmp_path):
     cache = OfflineCache(tmp_path / "cache")
-    entry = cache.put_bytes("board-image", b"aaa", "a.png")
+    cache.put_bytes("board-image", b"aaa", "a.png")
     (tmp_path / "cache" / "images" / "a.png").write_bytes(b"bbb")
     result = cache.verify()
     assert result["bad"] == 1 and result["ok"] == 0
