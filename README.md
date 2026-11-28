@@ -95,12 +95,27 @@ Scheibenfotos ohne Personen importieren.
 ```
 trainer/   Kern: board, detector, scoring, simulation, dataset, replay, cache, homography, render, gui
 tools/     live_demo.py (Prüfstand), build_exe.py, installer.iss, build_all.bat
-tests/     65 Unit-Tests (pytest)
+tests/     67 Unit-Tests (pytest)
 samples/   make_sample.py, sample-board.png
 ```
 
+## Release-Prüfstand
+
+`python3 tools/release_check.py` führt alle 9 Abnahmetore in einem Lauf aus und
+schreibt `evidence/release/RELEASE-BERICHT.md` (PASS/FAIL je Tor, SHA-256 der
+Kernmodule, Grenzen der Belege): Unit-Tests, Lint, Engine (8 Modi × Seeds mit
+Sieger), Detector-Präzision (normal + 23° gedreht + Dart-Verdeckungen),
+Datensatz-Integrität, Homographie-Sweeps (Keystone 0–15 %, Rotation 0–30°,
+Tor: 100 % bei moderaten, ≥ 95 % bei Extrembereichen), Performance
+(< 600 ms/Frame), Kompilierung, Paket-Konsistenz. Aktueller Stand: **9/9 GRÜN**.
+Alle Belege sind synthetisch; simulierte Treffer sind keine echten Treffer-Belege.
+
 ## Änderungshistorie
 
+- **0.1.4** — Release-Prüfstand `tools/release_check.py`: 9 Abnahmetore in einem
+  Lauf mit belegbasiertem RELEASE-BERICHT; Engine-Stresstest (alle Modi × Seeds
+  mit Sieger, auch 3 Spieler) als Unit-Tests; saubere Abhängigkeitsprüfung im
+  EXE-Bau (pyflakes ohne Befunde). 67/67 Unit-Tests, Prüfstand 9/9 GRÜN.
 - **0.1.3** — Rotations-Augmentierung (`rotation_deg`, Homographie trägt die
   Drehung mit; Homographie-Pfad 100 % Wert-Genauigkeit bis 30° Drehung und
   20 % Keystone, affin bricht ein). Detector: flächengewichtetes Radiusprofil

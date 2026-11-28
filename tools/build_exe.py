@@ -33,11 +33,10 @@ def check_environment() -> None:
     if sys.version_info < REQUIRED_PYTHON:
         fail(f"Python >= {REQUIRED_PYTHON[0]}.{REQUIRED_PYTHON[1]} erforderlich, "
              f"gefunden {sys.version_info[:3]}")
-    try:
-        import numpy  # noqa: F401
-        import PIL  # noqa: F401
-    except ImportError:
-        fail("Abhängigkeiten fehlen. Erst ausführen: pip install -r requirements.txt")
+    import importlib.util
+    for mod in ("numpy", "PIL"):
+        if importlib.util.find_spec(mod) is None:
+            fail("Abhängigkeiten fehlen. Erst ausführen: pip install -r requirements.txt")
 
 
 def run_tests() -> None:
