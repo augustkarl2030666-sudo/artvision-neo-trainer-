@@ -69,8 +69,11 @@ def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
     img = base.resize((int(w * scale), int(h * scale)), Image.BILINEAR)
     dx = rng.randint(-jitter_px, jitter_px)
     dy = rng.randint(-jitter_px, jitter_px)
-    canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    canvas.alpha_composite(img, (dx, dy))
+    canvas = Image.new("RGBA", (w, h), (110, 110, 114, 255))
+    if img.mode == "RGBA":
+        canvas.paste(img, (dx, dy), img)
+    else:
+        canvas.paste(img, (dx, dy))
 
     arr = np.asarray(canvas.convert("RGB")).astype(np.int16)
     arr = np.clip(arr + rng.gauss(0.0, noise), 0, 255).astype(np.uint8)

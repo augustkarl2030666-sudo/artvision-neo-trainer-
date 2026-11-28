@@ -27,10 +27,11 @@ class Detection:
     confidence: float
     source: str
 
-    def to_calibration(self, double_out_mm: float = 170.0):
+    def to_calibration(self, outer_mm: float = 225.5):
+        """Der erkannte Radius ist die äußere Scheibenkante (Zahlenring)."""
         from .board import Calibration
         return Calibration(center_x=self.center[0], center_y=self.center[1],
-                           scale=self.radius_px / double_out_mm)
+                           scale=self.radius_px / outer_mm)
 
 
 def _load_array(image: Image.Image) -> np.ndarray:
@@ -114,11 +115,23 @@ def detect_board(image: Image.Image) -> Detection | None:
     if best is None or best.radius_px < 12:
         return None
 
+    best = _refine_radius(mask, best)
     shift_x = _refine_center(mask, best, axis=0)
     shift_y = _refine_center(mask, best, axis=1)
     return Detection(center=(best.center[0] + shift_x, best.center[1] + shift_y),
                      radius_px=best.radius_px, confidence=best.confidence,
                      source=best.source)
+
+
+def _refine_radius(mask: np.ndarray, det: Detection, span_frac: float = 0.03) -> Detection:
+    span = det.radius_px * span_frac
+    best_r, best_score = det.radius_px, -1e9
+    for r in np.linspace(det.radius_px - span, det.radius_px + span, 25):
+        s = _circle_score(mask, det.center[0], det.center[1], float(r))
+        if s > best_score:
+            best_score, best_r = s, float(r)
+    return Detection(center=det.center, radius_px=best_r,
+                     confidence=det.confidence, source=det.source)
 
 
 def _refine_center(mask: np.ndarray, det: Detection, axis: int, span_frac: float = 0.06) -> float:

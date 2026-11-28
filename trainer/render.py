@@ -50,8 +50,9 @@ def render_board(board: BoardModel | None = None, size: int = 1000) -> Image.Ima
 
 
 def _pie(draw, c, r_in, r_out, a0, a1, fill):
+    # PIL misst Winkel ab 3 Uhr im Uhrzeigersinn; Modellwinkel 0 = 12 Uhr.
     draw.pieslice([c - r_out, c - r_out, c + r_out, c + r_out],
-                  math.degrees(a0), math.degrees(a1), fill=fill)
+                  math.degrees(a0) - 90.0, math.degrees(a1) - 90.0, fill=fill)
     rp = r_in
     draw.pieslice([c - rp, c - rp, c + rp, c + rp], 0, 360, fill=(0, 0, 0, 0))
 
