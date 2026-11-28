@@ -117,6 +117,7 @@ def detect_board(image: Image.Image) -> Detection | None:
         return None
 
     best = _refine_radius(mask, best)
+    best = _refine_radius(mask, best, span_frac=0.008)
     shift_x = _refine_center(mask, best, axis=0)
     shift_y = _refine_center(mask, best, axis=1)
     return Detection(center=(best.center[0] + shift_x, best.center[1] + shift_y),

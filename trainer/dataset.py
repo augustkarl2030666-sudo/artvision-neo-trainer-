@@ -67,15 +67,25 @@ def _point_dict(point: GroundTruthPoint, px: float, py: float) -> dict:
 
 
 def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
-            noise: float = 6.0, perspective_frac: float = 0.0) -> tuple[Image.Image, np.ndarray]:
+            noise: float = 6.0, perspective_frac: float = 0.0,
+            board_circle: tuple[float, float, float] | None = None) -> tuple[Image.Image, np.ndarray]:
     """Skalierung, Verschiebung, optionale Perspektive und Rauschen in einer
     Homographie H (Basisbild-Pixel -> Ausgabebild-Pixel).
 
+    board_circle=(cx, cy, r_px) klemmt die Skalierung so, dass die Scheibe
+    inklusive Jitter vollständig im Bild bleibt (kein Randabschnitt).
     Liefert (Bild, H). Label-Punkte werden über H abgebildet, damit auch bei
     Keystone-Verzerrung die Sollpositionen exakt bleiben.
     """
     w, h = board_img.size
-    scale = rng.uniform(0.85, 1.15)
+    lo, hi = 0.85, 1.15
+    if board_circle is not None:
+        bcx, bcy, r_px = board_circle
+        margin = min(bcx, bcy, w - bcx, h - bcy) - jitter_px
+        if r_px > 0 and margin > 0:
+            hi = min(hi, margin / r_px)
+            lo = min(lo, hi)
+    scale = rng.uniform(lo, hi)
     dx = rng.randint(-jitter_px, jitter_px)
     dy = rng.randint(-jitter_px, jitter_px)
     quad = [(dx, dy), (w * scale + dx, dy),
@@ -99,7 +109,9 @@ def generate_dataset(board_img: Image.Image, calib: Calibration, board: BoardMod
     rng = random.Random(seed)
     entries = []
     for i in range(n_frames):
-        img, hom = augment(board_img, rng, perspective_frac=perspective_frac)
+        img, hom = augment(board_img, rng, perspective_frac=perspective_frac,
+                           board_circle=(calib.center_x, calib.center_y,
+                                         board.r_board_edge * calib.scale))
         draw_img = img.convert("RGBA")
         layer = Image.new("RGBA", draw_img.size, (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
