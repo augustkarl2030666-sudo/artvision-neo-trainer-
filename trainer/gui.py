@@ -16,7 +16,7 @@ from PIL import Image, ImageTk
 from .board import BoardModel, Calibration
 from .cache import OfflineCache
 from .dataset import export_zip, generate_dataset, verify_zip
-from .detector import detect_board
+from .detector import detect_board, predict_point
 from .background import make_background_transparent
 from .replay import evaluate_zip
 from .render import draw_hit, render_board
@@ -389,17 +389,8 @@ class TrainerApp(tk.Tk):
             return
 
         def predictor(png_bytes, label):
-            from PIL import Image as _Image
-            img = _Image.open(io.BytesIO(png_bytes)).convert("RGB")
-            det = detect_board(img)
-            if det is None:
-                return None
-            calib = det.to_calibration()
-            px, py = label["point"]["x_px"], label["point"]["y_px"]
-            mx = (px - calib.center_x) / calib.scale
-            my = (py - calib.center_y) / calib.scale
-            ring, value = self.board.score_at(mx, my)
-            return {"ring": ring, "value": value}
+            return predict_point(png_bytes, label, self.board,
+                                 use_homography=label.get("homography") is not None)
 
         report = evaluate_zip(path, predictor)
         self._log(f"Auswertung von {path}\n{report.summary()}\nJe Ring: "

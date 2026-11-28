@@ -57,3 +57,29 @@ def test_manifest_in_zip(tmp_path):
     with zipfile.ZipFile(out) as zf:
         manifest = zf.read("manifest.json")
         assert b"dartvision-trainer-dataset/1" in manifest
+
+
+def test_perspective_labels_consistent_with_homography():
+    import numpy as np
+
+    from trainer.homography import apply as h_apply
+
+    board, img, calib = _setup()
+    entries = generate_dataset(img, calib, board, n_frames=3, darts_per_frame=2,
+                               seed=21, perspective_frac=0.05)
+    for _fid, _png, _json, label in entries:
+        h = np.asarray(label.homography, dtype=float).reshape(3, 3)
+        assert label.camera["perspective_frac"] == 0.05
+        for p in label.points:
+            bx, by = calib.to_image_px(p["mm_x"], p["mm_y"])
+            ux, uy = h_apply(h, bx, by)
+            assert abs(ux - p["x_px"]) < 0.05 and abs(uy - p["y_px"]) < 0.05
+
+
+def test_perspective_dataset_verifies(tmp_path):
+    board, img, calib = _setup()
+    entries = generate_dataset(img, calib, board, n_frames=4, darts_per_frame=2,
+                               seed=33, perspective_frac=0.06)
+    out = export_zip(entries, tmp_path / "persp.zip")
+    check = verify_zip(out)
+    assert check["bad"] == 0 and check["total"] == 4

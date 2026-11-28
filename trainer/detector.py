@@ -148,3 +148,37 @@ def _refine_center(mask: np.ndarray, det: Detection, axis: int, span_frac: float
 
 def detect_from_file(path: str) -> Detection | None:
     return detect_board(Image.open(path))
+
+
+def predict_point(png_bytes: bytes, label: dict, board, use_homography: bool = False) -> dict | None:
+    """Wertet einen Sollpunkt im Frame mit Detector-Kalibrierung aus.
+
+    use_homography=True nutzt die im Label gespeicherte Homographie
+    (Perspektiv-Obergrenze); sonst affiner Detector-Pfad.
+    """
+    import io
+
+    import numpy as np
+
+    from .board import Calibration
+    from .homography import apply_inverse
+
+    img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+    det = detect_board(img)
+    if det is None:
+        return None
+    point = label["point"]
+    x, y = point["x_px"], point["y_px"]
+    hom = label.get("homography") if use_homography else None
+    if hom:
+        h = np.asarray(hom, dtype=np.float64).reshape(3, 3)
+        bx, by = apply_inverse(h, x, y)
+        cal = label["calibration"]
+        calib = Calibration(cal["center_x"], cal["center_y"], cal["scale"])
+    else:
+        calib = det.to_calibration()
+        bx, by = x, y
+    mx = (bx - calib.center_x) / calib.scale
+    my = (by - calib.center_y) / calib.scale
+    ring, value = board.score_at(mx, my)
+    return {"ring": ring, "value": value}

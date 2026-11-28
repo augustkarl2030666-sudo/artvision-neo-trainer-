@@ -21,9 +21,19 @@ SHA-gebundene Trainingsdatensätze exportieren.
 - **Ziel-Training** — zufällige Zielfelder (T20, D16, Bull, …), Treffer per Mausklick,
   laufende Trefferquote und Abweichung.
 - **Trainingsdatensätze** — synthetische Frames mit Soll-Labels, Rausch-/Skalierungs-
-  variation, Export als ZIP mit manifest.json; Bild- und Label-Hashes sind gebunden,
-  Import prüft Integrität automatisch. Detector-Auswertung liefert Wert-/Ring-/
-  Sektor-Genauigkeit je Ring.
+  und Perspektiv- (Keystone-)Variation, Export als ZIP mit manifest.json; Bild- und
+  Label-Hashes sind gebunden, Import prüft Integrität automatisch. Detector-Auswertung
+  liefert Wert-/Ring-/Sektor-Genauigkeit je Ring.
+- **Perspektiv-Treue** — Frames mit Keystone-Verzerrung speichern eine Homographie im
+  Label; die Auswertung rechnet Sollpunkte damit zurück statt nur affin. Im
+  Live-Prüfstand (`tools/live_demo.py`) bleibt die Wert-Genauigkeit so auch bei
+  Keystone-Verzerrung bei 100 % (affiner Detector-Pfad fällt dagegen ab):
+
+  | Keystone | affiner Detector | mit Homographie |
+  |---------:|-----------------:|----------------:|
+  |      0 % |          100,0 % |         100,0 % |
+  |      3 % |           66,7 % |         100,0 % |
+  |      6 % |           61,1 % |         100,0 % |
 - **Offline-Cache** — alle Bilder, Kalibrierungen und Datensätze unter
   `%USERPROFILE%\.dartvision-trainer-cache`, mit Integritätsprüfung und Löschen.
 

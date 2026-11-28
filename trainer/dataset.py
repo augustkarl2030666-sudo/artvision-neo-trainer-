@@ -19,6 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .board import BoardModel, Calibration
+from .homography import apply as happly, rect_to_quad, warp_image
 from .scoring import Throw
 
 
@@ -34,6 +35,7 @@ class FrameLabel:
     created_at: str
     camera: dict
     calibration: dict
+    homography: list | None = None
     points: list[dict] = field(default_factory=list)
 
     def to_json(self) -> bytes:
@@ -55,49 +57,60 @@ class GroundTruthPoint:
 
     def as_dict(self, calib: Calibration) -> dict:
         px, py = calib.to_image_px(*self.mm)
-        return {"x_px": round(px, 2), "y_px": round(py, 2),
-                "mm_x": round(self.mm[0], 2), "mm_y": round(self.mm[1], 2),
-                "ring": self.throw.ring, "value": self.throw.value}
+        return _point_dict(self, px, py)
+
+
+def _point_dict(point: GroundTruthPoint, px: float, py: float) -> dict:
+    return {"x_px": round(px, 2), "y_px": round(py, 2),
+            "mm_x": round(point.mm[0], 2), "mm_y": round(point.mm[1], 2),
+            "ring": point.throw.ring, "value": point.throw.value}
 
 
 def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
-            noise: float = 6.0) -> tuple[Image.Image, tuple[float, float], float]:
-    """Skalierungs-/Verschiebungs-/Rauschvariation; liefert Bild plus Parameter."""
-    base = board_img.copy()
+            noise: float = 6.0, perspective_frac: float = 0.0) -> tuple[Image.Image, np.ndarray]:
+    """Skalierung, Verschiebung, optionale Perspektive und Rauschen in einer
+    Homographie H (Basisbild-Pixel -> Ausgabebild-Pixel).
+
+    Liefert (Bild, H). Label-Punkte werden über H abgebildet, damit auch bei
+    Keystone-Verzerrung die Sollpositionen exakt bleiben.
+    """
+    w, h = board_img.size
     scale = rng.uniform(0.85, 1.15)
-    w, h = base.size
-    img = base.resize((int(w * scale), int(h * scale)), Image.BILINEAR)
     dx = rng.randint(-jitter_px, jitter_px)
     dy = rng.randint(-jitter_px, jitter_px)
-    canvas = Image.new("RGBA", (w, h), (110, 110, 114, 255))
-    if img.mode == "RGBA":
-        canvas.paste(img, (dx, dy), img)
-    else:
-        canvas.paste(img, (dx, dy))
+    quad = [(dx, dy), (w * scale + dx, dy),
+            (w * scale + dx, h * scale + dy), (dx, h * scale + dy)]
+    if perspective_frac > 0:
+        span = perspective_frac * min(w, h)
+        quad = [(x + rng.uniform(-span, span), y + rng.uniform(-span, span))
+                for x, y in quad]
+    hom = rect_to_quad(w, h, quad)
+    img = warp_image(board_img, hom)
 
-    arr = np.asarray(canvas.convert("RGB")).astype(np.int16)
+    arr = np.asarray(img.convert("RGB")).astype(np.int16)
     arr = np.clip(arr + rng.gauss(0.0, noise), 0, 255).astype(np.uint8)
-    return Image.fromarray(arr, "RGB"), (float(dx), float(dy)), scale
+    return Image.fromarray(arr, "RGB"), hom
 
 
 def generate_dataset(board_img: Image.Image, calib: Calibration, board: BoardModel,
                      n_frames: int, darts_per_frame: int, seed: int = 7,
-                     sigma_mm: float = 60.0):
+                     sigma_mm: float = 60.0, perspective_frac: float = 0.0):
     """Erzeugt n Frames mit zufälligen Treffern und SHA-gebundenen Labels."""
     rng = random.Random(seed)
     entries = []
     for i in range(n_frames):
-        img, (dx, dy), scale = augment(board_img, rng)
+        img, hom = augment(board_img, rng, perspective_frac=perspective_frac)
         draw_img = img.convert("RGBA")
         layer = Image.new("RGBA", draw_img.size, (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
-        points: list[GroundTruthPoint] = []
+        marked: list[tuple[GroundTruthPoint, float, float]] = []
         for _ in range(darts_per_frame):
             mm = (rng.gauss(0, sigma_mm), rng.gauss(0, sigma_mm))
             ring, value = board.score_at(*mm)
-            points.append(GroundTruthPoint(mm, Throw(ring, value)))
+            point = GroundTruthPoint(mm, Throw(ring, value))
             px, py = calib.to_image_px(*mm)
-            px, py = px * scale + dx, py * scale + dy
+            px, py = happly(hom, px, py)
+            marked.append((point, px, py))
             d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(255, 210, 0, 255))
         composed = Image.alpha_composite(draw_img, layer)
 
@@ -105,21 +118,17 @@ def generate_dataset(board_img: Image.Image, calib: Calibration, board: BoardMod
         composed.save(buf, "PNG")
         png_bytes = buf.getvalue()
 
-        calib_shifted = Calibration(
-            center_x=calib.center_x * scale + dx,
-            center_y=calib.center_y * scale + dy,
-            scale=calib.scale * scale,
-        )
         label = FrameLabel(
             frame_id=f"frame-{seed}-{i:05d}",
             image_sha256=sha256_bytes(png_bytes),
             label_sha256="",
             created_at=datetime.now(timezone.utc).isoformat(),
             camera={"source": "synthetic", "seed": seed,
-                    "augment": {"dx": dx, "dy": dy, "scale": round(scale, 4)}},
-            calibration={"center_x": calib_shifted.center_x, "center_y": calib_shifted.center_y,
-                         "scale": calib_shifted.scale},
-            points=[p.as_dict(calib_shifted) for p in points],
+                    "perspective_frac": perspective_frac},
+            calibration={"center_x": calib.center_x, "center_y": calib.center_y,
+                         "scale": calib.scale},
+            homography=[round(float(v), 9) for v in hom.reshape(-1)],
+            points=[_point_dict(p, px, py) for p, px, py in marked],
         )
         label_json = label.finalize()
         entries.append((label.frame_id, png_bytes, label_json, label))

@@ -19,7 +19,7 @@ from PIL import Image
 from trainer.board import BoardModel, Calibration
 from trainer.background import make_background_transparent
 from trainer.dataset import export_zip, generate_dataset, verify_zip
-from trainer.detector import detect_board
+from trainer.detector import detect_board, predict_point
 from trainer.replay import evaluate_zip
 from trainer.render import draw_hit, render_board
 from trainer.simulation import PlayerProfile, simulate_match
@@ -88,25 +88,33 @@ def main() -> int:
         final_img = draw_hit(final_img, calib, *d.mm, radius_mm=5)
     final_img.convert("RGB").save(out / "match-all-hits.png")
 
-    # 4) Trainingsdatensatz + Detector-Auswertung
+    # 4) Trainingsdatensatz + Integritaet
     entries = generate_dataset(sample, calib, board, n_frames=24, darts_per_frame=3, seed=4242)
     zpath = export_zip(entries, out / "trainingsdaten.zip")
     check = verify_zip(zpath)
     log(f"4) DATENSATZ: {check['ok']}/{check['total']} Frames SHA-geprueft OK, {check['bad']} Fehler")
 
-    def predictor(png_bytes: bytes, label: dict) -> dict | None:
-        img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
-        d = detect_board(img)
-        if d is None:
-            return None
-        c = d.to_calibration()
-        mx = (label["point"]["x_px"] - c.center_x) / c.scale
-        my = (label["point"]["y_px"] - c.center_y) / c.scale
-        ring, value = board.score_at(mx, my)
-        return {"ring": ring, "value": value}
+    # 5) Perspektiv-Sweep: Detector (affin) gegen Homographie-Obergrenze
+    log("5) PERSPEKTIV-SWEEP (Wert-Genauigkeit):")
+    log("   Keystone  affiner-Detector  mit-Homographie")
+    for frac in (0.0, 0.03, 0.06):
+        ds = generate_dataset(sample, calib, board, n_frames=12, darts_per_frame=3,
+                              seed=4242 + int(frac * 1000), perspective_frac=frac)
+        zpath_sweep = export_zip(ds, out / f"sweep-keystone-{int(frac * 1000):02d}.zip")
 
-    report = evaluate_zip(zpath, predictor)
-    log(f"5) DETECTOR-AUSWERTUNG: {report.summary()}")
+        def affin(png_bytes, label):
+            return predict_point(png_bytes, label, board, use_homography=False)
+
+        def homo(png_bytes, label):
+            return predict_point(png_bytes, label, board, use_homography=True)
+
+        r_affin = evaluate_zip(zpath_sweep, affin)
+        r_homo = evaluate_zip(zpath_sweep, homo)
+        log(f"   {int(frac * 100):3d}%       {r_affin.value_accuracy:6.1%}          "
+            f"{r_homo.value_accuracy:6.1%}")
+
+    report = evaluate_zip(zpath, lambda png, label: predict_point(png, label, board))
+    log(f"   Basis-Detector (24 Frames, ohne Keystone): {report.summary()}")
     log(f"   je Ring: {json.dumps(report.per_ring, ensure_ascii=False)}")
 
     (out / "PROTOKOLL.txt").write_text("\n".join(lines), encoding="utf-8")
