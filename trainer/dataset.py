@@ -88,11 +88,16 @@ def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
         if r_px > 0 and margin > 0:
             hi = min(hi, margin / r_px)
             lo = min(lo, hi)
+        pivot = (bcx, bcy)
+    else:
+        pivot = (w / 2.0, h / 2.0)
     scale = rng.uniform(lo, hi)
     dx = rng.randint(-jitter_px, jitter_px)
     dy = rng.randint(-jitter_px, jitter_px)
-    quad = [(dx, dy), (w * scale + dx, dy),
-            (w * scale + dx, h * scale + dy), (dx, h * scale + dy)]
+    px0, py0 = pivot
+    corners = [(0.0, 0.0), (float(w), 0.0), (float(w), float(h)), (0.0, float(h))]
+    quad = [(px0 + (x - px0) * scale + dx, py0 + (y - py0) * scale + dy)
+            for x, y in corners]
     if perspective_frac > 0:
         span = perspective_frac * min(w, h)
         quad = [(x + rng.uniform(-span, span), y + rng.uniform(-span, span))
@@ -101,7 +106,7 @@ def augment(board_img: Image.Image, rng: random.Random, jitter_px: int = 12,
     if rotation_deg > 0:
         theta = math.radians(rng.uniform(-rotation_deg, rotation_deg))
         cos_t, sin_t = math.cos(theta), math.sin(theta)
-        cx, cy = w / 2.0, h / 2.0
+        cx, cy = pivot
         rot = np.asarray([[cos_t, -sin_t, cx - cos_t * cx + sin_t * cy],
                           [sin_t, cos_t, cy - sin_t * cx - cos_t * cy],
                           [0.0, 0.0, 1.0]], dtype=np.float64)

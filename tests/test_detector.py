@@ -71,3 +71,20 @@ def test_detect_offcenter_wall_not_gray():
     det = detect_board(img)
     assert det is not None
     assert abs(det.center[0] - cx) < r * 0.06 and abs(det.center[1] - cx) < r * 0.06
+
+
+def test_detect_rotated_with_dart_occlusions():
+    from PIL import ImageDraw
+
+    board = BoardModel()
+    base = render_board(board, size=700).convert("RGB")
+    rot = base.rotate(23, resample=Image.BICUBIC, fillcolor=(96, 98, 104))
+    canvas = Image.new("RGB", (860, 860), (96, 98, 104))
+    canvas.paste(rot, (80, 80))
+    draw = ImageDraw.Draw(canvas)
+    for px, py in ((200, 300), (500, 250), (350, 600), (600, 520), (150, 500)):
+        draw.ellipse([px - 5, py - 5, px + 5, py + 5], fill=(20, 20, 25))
+    det = detect_board(canvas)
+    assert det is not None
+    assert abs(det.center[0] - 430) < 3 and abs(det.center[1] - 430) < 3
+    assert abs(det.radius_px - 294) < 294 * 0.03

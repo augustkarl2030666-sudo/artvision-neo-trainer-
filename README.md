@@ -95,18 +95,21 @@ Scheibenfotos ohne Personen importieren.
 ```
 trainer/   Kern: board, detector, scoring, simulation, dataset, replay, cache, homography, render, gui
 tools/     live_demo.py (Prüfstand), build_exe.py, installer.iss, build_all.bat
-tests/     62 Unit-Tests (pytest)
+tests/     65 Unit-Tests (pytest)
 samples/   make_sample.py, sample-board.png
 ```
 
 ## Änderungshistorie
 
 - **0.1.3** — Rotations-Augmentierung (`rotation_deg`, Homographie trägt die
-  Drehung mit; Homographie-Pfad 100 % Wert-Genauigkeit bis 10° Kamera-Drehung,
-  affin bricht ein: 97→86→64 %). Detector: flächengewichtetes Radiusprofil
+  Drehung mit; Homographie-Pfad 100 % Wert-Genauigkeit bis 30° Drehung und
+  20 % Keystone, affin bricht ein). Detector: flächengewichtetes Radiusprofil
   vektorisiert (2,3 s → 0,4 s je Frame, ~6×), Kantenradius-Messung gegen
   Draht-Kerben (Render-Radius 0,1 % Fehler), Kandidaten-Suche mit Stride 2,
-  Feinjustierung mit voller Auflösung. 62/62 Unit-Tests.
+  Feinjustierung mit voller Auflösung; robust bei gedrehter Scheibe und
+  Dart-Verdeckungen. Datensatz: Skalierung und Drehung erfolgen um den
+  Scheibenmittelpunkt — dezentrierte Scheiben bleiben bei Rotation vollständig
+  im Bild (vorher bis 40 px abgeschnitten). 65/65 Unit-Tests.
 - **0.1.2** — Regel-Fixes in der Engine: `mode` je Spielklasse gesetzt (Zielwahl war
   in allen Nicht-X01-Moden blind), Around the Clock zählt T/D-Treffer und crasht
   nicht mehr bei Fehlwürfen, Shanghai erkennt S/D/T der Runde, Halve It wertet
